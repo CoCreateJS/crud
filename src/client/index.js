@@ -86,8 +86,8 @@ const CoCreateCRUD = {
         if (!data.method) return data;
 
         const payload = { ...data, timeStamp: data.timeStamp ?? new Date().toISOString() };
-        payload.organization_id ||= await this.socket.organization_id();
-        payload.user_id ||= await this.socket.user_id;
+        payload.organizationId ||= await this.socket.organizationId();
+        payload.userId ||= await this.socket.userId;
         if (!payload.database && this.database) payload.database = this.database;
 
         const [, root, operation] = dbMethod.exec(payload.method) ?? [];
@@ -153,7 +153,7 @@ if (isBrowser) {
     let attributes = {
         // attribute | variable
         host: "host",
-        organization_id: "organization_id",
+        organizationId: "organizationId",
         apikey: "apikey",
         storage: "storage",
         database: "database",

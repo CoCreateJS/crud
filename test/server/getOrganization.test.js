@@ -9,7 +9,7 @@ test('organization registry reads do not receive the platform host fallback', ()
     assert.equal(isPlatformArray('organizations'), true);
 });
 
-test('host resolves first, then a mismatched organization_id resolves without poisoning the host cache', async () => {
+test('host resolves first, then a mismatched organizationId resolves without poisoning the host cache', async () => {
     const resolver = new GetOrganization();
     const tenant = { _id: 'tenant' };
     const platform = { _id: 'platform' };
@@ -17,17 +17,17 @@ test('host resolves first, then a mismatched organization_id resolves without po
     resolver.getOrg = async (data) => {
         if (data.host) {
             assert.equal(data.host, 'platform.example.com');
-            assert.equal(data.organization_id, undefined);
+            assert.equal(data.organizationId, undefined);
             return platform;
         }
 
         assert.equal(data.host, undefined);
-        assert.equal(data.organization_id, 'tenant');
+        assert.equal(data.organizationId, 'tenant');
         return tenant;
     };
 
     const organization = await resolver.getOrganization({
-        organization_id: 'tenant',
+        organizationId: 'tenant',
         host: 'platform.example.com'
     });
 
@@ -36,7 +36,7 @@ test('host resolves first, then a mismatched organization_id resolves without po
     assert.equal(await resolver.organizations.tenant, tenant);
 });
 
-test('host resolution remains available without an organization_id', async () => {
+test('host resolution remains available without an organizationId', async () => {
     const resolver = new GetOrganization();
     const platform = { _id: 'platform' };
 
@@ -53,7 +53,7 @@ test('host registry lookup routes through the platform organization without a to
     const resolver = new GetOrganization();
     let query;
     resolver.crud = {
-        getConfig: () => ({ organization_id: 'platform' }),
+        getConfig: () => ({ organizationId: 'platform' }),
         send: async (data) => {
             query = data;
             return { object: [] };
@@ -63,7 +63,7 @@ test('host registry lookup routes through the platform organization without a to
     await resolver.getOrg({ host: 'platform.example.com' });
 
     assert.equal(query.host, null);
-    assert.equal(query.organization_id, 'platform');
+    assert.equal(query.organizationId, 'platform');
     assert.equal(
         query.filter.query.host.$elemMatch.name.$in[0],
         'platform.example.com'
@@ -71,7 +71,7 @@ test('host registry lookup routes through the platform organization without a to
 });
 
 for (const array of ['files', ['objects', 'files']]) {
-    test(`file requests fall back to a mismatched organization_id without changing the host cache: ${JSON.stringify(array)}`, async () => {
+    test(`file requests fall back to a mismatched organizationId without changing the host cache: ${JSON.stringify(array)}`, async () => {
         const resolver = new GetOrganization();
         const tenant = { _id: 'tenant' };
         const platform = { _id: 'platform' };
@@ -80,7 +80,7 @@ for (const array of ['files', ['objects', 'files']]) {
         resolver.hosts['platform.example.com'] = platform;
 
         const organization = await resolver.getOrganization({
-            organization_id: 'tenant',
+            organizationId: 'tenant',
             host: 'platform.example.com',
             array
         });
@@ -90,23 +90,23 @@ for (const array of ['files', ['objects', 'files']]) {
     });
 }
 
-test('an unresolved host falls back to organization_id', async () => {
+test('an unresolved host falls back to organizationId', async () => {
     const resolver = new GetOrganization();
     const tenant = { _id: 'tenant' };
 
     resolver.getOrg = async (data) => {
         if (data.host) {
-            assert.equal(data.organization_id, undefined);
+            assert.equal(data.organizationId, undefined);
             return { error: 'Host was not found' };
         }
 
         assert.equal(data.host, undefined);
-        assert.equal(data.organization_id, 'tenant');
+        assert.equal(data.organizationId, 'tenant');
         return tenant;
     };
 
     const organization = await resolver.getOrganization({
-        organization_id: 'tenant',
+        organizationId: 'tenant',
         host: 'missing.example.com',
         array: 'files'
     });
@@ -135,19 +135,19 @@ async function createTenantResolver(t, options = {}) {
     let tenantOrganization = options.tenant;
     const requests = [];
     const runtime = {
-        config: { organization_id: 'platform', storage: { name: 'platform', provider: 'custom' }, ...options.config },
+        config: { organizationId: 'platform', storage: { name: 'platform', provider: 'custom' }, ...options.config },
         async send(request) {
             requests.push(structuredClone(request));
             const organization = await resolver.getOrganization(request);
             if (organization.error) return organization;
-            let storageConfig = await getStorage({ organization, organizationId: request.organization_id });
+            let storageConfig = await getStorage({ organization, organizationId: request.organizationId });
             if (!storageConfig) {
-                const fallback = resolveOrganizationStorageFallback(runtime.config, request.organization_id);
+                const fallback = resolveOrganizationStorageFallback(runtime.config, request.organizationId);
                 assert.ok(fallback, 'Fallback must be explicitly allowed');
                 storageConfig = await getStorage({ organization: runtime.config, organizationId: 'platform', name: fallback.storage });
                 request.database = fallback.database;
             }
-            if (request.organization_id === 'platform') {
+            if (request.organizationId === 'platform') {
                 if (request.object?.[0]?._id === 'platform') return { object: [{ _id: 'platform', ...runtime.config }] };
                 return { object: options.missingPlatform ? [] : [platformOrganization] };
             }
@@ -172,9 +172,9 @@ async function createTenantResolver(t, options = {}) {
 }
 
 for (const lookup of [
-    { organization_id: 'tenant' },
+    { organizationId: 'tenant' },
     { host: 'tenant.example.com' },
-    { organization_id: 'tenant', host: 'tenant.example.com' }
+    { organizationId: 'tenant', host: 'tenant.example.com' }
 ]) {
     test(`an empty tenant retains its platform profile and accepts the first organization write: ${JSON.stringify(lookup)}`, async t => {
         const { resolver, runtime, platformOrganization, requests } = await createTenantResolver(t);
@@ -183,10 +183,10 @@ for (const lookup of [
         assert.equal(resolver.organizations.tenant, resolved);
         if (lookup.host) assert.equal(await resolver.hosts[lookup.host], resolved);
         assert.equal(requests.length, 2, 'Read the platform profile, then the empty tenant');
-        assert.equal(requests[0].organization_id, 'platform');
-        assert.equal(requests[1].organization_id, 'tenant');
+        assert.equal(requests[0].organizationId, 'platform');
+        assert.equal(requests[1].organizationId, 'tenant');
         const result = await runtime.send({
-            method: 'db.object.create', organization_id: 'tenant', array: 'organizations',
+            method: 'db.object.create', organizationId: 'tenant', array: 'organizations',
             object: { _id: 'tenant', name: 'First tenant organization' }
         });
         assert.equal(result.error, undefined);
@@ -202,7 +202,7 @@ test('tenant profile fields override platform fields while preserving bootstrap 
     assert.equal(resolved.bootstrapStorage, platformOrganization.bootstrapStorage);
     assert.equal(platformOrganization.name, 'Platform name', 'Do not mutate the registry record');
     assert.equal(tenant.bootstrapStorage, undefined, 'Do not mutate the tenant record');
-    assert.equal(await resolver.getOrganization({ organization_id: 'tenant' }), resolved);
+    assert.equal(await resolver.getOrganization({ organizationId: 'tenant' }), resolved);
     assert.equal(await resolver.getOrganization({ host: 'tenant.example.com' }), resolved);
     assert.equal(requests.length, 2, 'Both caches retain the merged profile');
 });
@@ -213,20 +213,20 @@ for (const options of [{ readError: true }, { rejectedRead: true }]) {
         const result = await resolver.getOrganization({ host: 'tenant.example.com' });
         assert.ok(result.error);
         assert.equal(result.bootstrapStorage, undefined);
-        assert.ok((await resolver.getOrganization({ organization_id: 'tenant' })).error,
+        assert.ok((await resolver.getOrganization({ organizationId: 'tenant' })).error,
             'A later request must not silently use the temporary platform-only cache');
     });
 }
 
 test('a thrown connection failure propagates and clears temporary tenant context', async t => {
     const { resolver } = await createTenantResolver(t, { throwRead: true });
-    await assert.rejects(resolver.getOrganization({ organization_id: 'tenant' }), /Connection refused/);
+    await assert.rejects(resolver.getOrganization({ organizationId: 'tenant' }), /Connection refused/);
     assert.equal(resolver.organizations.tenant, undefined);
 });
 
 test('missing organization and storage context fails without attempting tenant lookup', async t => {
     const { resolver, requests } = await createTenantResolver(t, { missingPlatform: true, config: { storage: undefined } });
-    const result = await resolver.getOrganization({ organization_id: 'tenant' });
+    const result = await resolver.getOrganization({ organizationId: 'tenant' });
     assert.match(result.error, /organization could not be found/);
     assert.equal(requests.length, 1);
 });
@@ -234,7 +234,7 @@ test('missing organization and storage context fails without attempting tenant l
 for (const tenant of [undefined, { _id: 'tenant', name: 'Tenant name' }]) {
     test(`a cold platform cache resolves tenant storage (${tenant ? 'existing' : 'empty'} tenant)`, async t => {
         const { resolver, platformOrganization } = await createTenantResolver(t, { cold: true, tenant });
-        const result = await resolver.getOrganization({ organization_id: 'tenant', host: 'tenant.example.com' });
+        const result = await resolver.getOrganization({ organizationId: 'tenant', host: 'tenant.example.com' });
         assert.equal(result.error, undefined);
         assert.equal(result.bootstrapStorage, platformOrganization.bootstrapStorage);
         assert.equal(result.name, tenant?.name || platformOrganization.name);
@@ -243,7 +243,7 @@ for (const tenant of [undefined, { _id: 'tenant', name: 'Tenant name' }]) {
 
 test('provider fallback no longer supplies a missing organization registry record', async t => {
     const { resolver, requests } = await createTenantResolver(t, { missingPlatform: true });
-    const resolved = await resolver.getOrganization({ organization_id: 'tenant' });
+    const resolved = await resolver.getOrganization({ organizationId: 'tenant' });
     assert.match(resolved.error, /organization could not be found/);
     assert.equal(requests.length, 1);
 });
@@ -252,7 +252,7 @@ test('missing registry data does not enable a disabled platform storage fallback
     const { resolver, requests } = await createTenantResolver(t, {
         missingPlatform: true, config: { organizationStorageFallback: false }
     });
-    const result = await resolver.getOrganization({ organization_id: 'tenant' });
+    const result = await resolver.getOrganization({ organizationId: 'tenant' });
     assert.ok(result.error);
     assert.equal(requests.length, 1);
 });
@@ -301,7 +301,7 @@ test('own-organization disconnect clears resolver presence while bootstrap confi
     });
     resolver.organizations.tenant = { _id: 'tenant' };
     resolver.hosts['tenant.test'] = 'tenant';
-    const bootstrap = { organization_id: 'tenant', storage: { name: 'bootstrap' } };
+    const bootstrap = { organizationId: 'tenant', storage: { name: 'bootstrap' } };
     resolver.crud = { config: bootstrap };
     SocketServer.prototype.emitOrganizationDisconnected.call({ server: bootstrap, workerId: 1 }, 'tenant', { reason: 'idle' });
     assert.equal(reports.length, 1);
@@ -315,8 +315,8 @@ test('own-organization disconnect clears resolver presence while bootstrap confi
 test('configured organization can bootstrap through production/app without provider selection', async () => {
     const resolver = new GetOrganization();
     const requests = [];
-    resolver.crud = { getConfig: () => ({ organization_id: 'platform' }), send: async request => { requests.push(request); return { object: [] }; } };
-    const resolved = await resolver.getOrganization({ organization_id: 'platform' });
+    resolver.crud = { getConfig: () => ({ organizationId: 'platform' }), send: async request => { requests.push(request); return { object: [] }; } };
+    const resolved = await resolver.getOrganization({ organizationId: 'platform' });
     assert.equal(resolved._id, 'platform');
     assert.ok(requests.every(request => request.storage === 'production' && request.database === 'app' && request.host === null));
 });

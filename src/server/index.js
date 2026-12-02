@@ -51,7 +51,7 @@ export async function loadCrudConfig() {
     const systemConfig = Config.get('crud');
     const databaseConfig = await Config.query({
         type: 'crud',
-        organization_id: config.organization_id,
+        organizationId: config.organizationId,
         server: server?.host,
         cluster: server?.cluster_id
     }, crudServer);
@@ -79,11 +79,11 @@ export async function init(Server, options = {}) {
     server = Server || Object.assign(new EventEmitter(), { send: async data => data });
 
     config = options.config ? { ...options.config } : await Config.prompt({
-        'organization_id': { prompt: 'Enter your organization_id: ' },
+        'organizationId': { prompt: 'Enter your organizationId: ' },
         'host': { prompt: 'Enter your host: ' }
     });
-    config.organization_id = server.uuid ?? config.uuid ?? config.organization_id;
-    if (!config.organization_id) throw new Error('Missing bootstrap organization UUID.');
+    config.organizationId = server.uuid ?? config.uuid ?? config.organizationId;
+    if (!config.organizationId) throw new Error('Missing bootstrap organization UUID.');
 
     db = server.db ?? options.db;
     if (!db || typeof db.execute !== 'function')
@@ -114,8 +114,8 @@ async function getOrganization(selector) {
  */
 async function send(data) {
     try {
-        if (!config || (!data.organization_id && !data.host)) {
-            data.error = config ? 'Missing an organization_id or host' : 'CRUD server configuration is unavailable';
+        if (!config || (!data.organizationId && !data.host)) {
+            data.error = config ? 'Missing an organizationId or host' : 'CRUD server configuration is unavailable';
             return data;
         }
 

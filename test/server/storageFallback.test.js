@@ -32,7 +32,7 @@ test('storage fallback resolves the organization database token', () => {
         resolveOrganizationStorageFallback({
             organizationStorageFallback: {
                 storage: 'shared-storage',
-                database: '$organization_id'
+                database: '$organizationId'
             }
         }, 'tenant'),
         { storage: 'shared-storage', database: 'tenant' }

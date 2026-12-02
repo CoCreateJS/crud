@@ -29,7 +29,7 @@ import { getDriver } from "./getDriver.js";
  */
 export async function getStorage({ organization, organizationId, name }) {
     if (!organizationId) {
-        throw new Error("Missing an organization_id while resolving storage");
+        throw new Error("Missing an organizationId while resolving storage");
     }
 
     const bootstrapStorage = organization?.bootstrapStorage || organization?.storage;
@@ -60,7 +60,7 @@ export async function getStorage({ organization, organizationId, name }) {
 
     const response = await bootstrapDriver.send({
         method: "db.object.read",
-        organization_id: organizationId,
+        organizationId: organizationId,
         database: organizationId,
         array: "apis",
         object: [],

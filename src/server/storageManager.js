@@ -109,7 +109,7 @@ parentPort.on("message", async (msg) => {
                 deleteResult = await driverModule.send({ action: "orgDeleted", ...msg.data });
             }
 
-            const orgId = msg.data?.organization_id;
+            const orgId = msg.data?.organizationId;
             if (orgId && typeof process !== "undefined" && process.emit) {
                 process.emit("orgDeleted", orgId);
                 process.emit("orgDeletedComplete", orgId);
@@ -161,7 +161,7 @@ function registerOrgDriverMapping(driverKey, organizationId) {
  * - Terminates idle worker isolates when no active organizations remain (except primary DB).
  */
 async function handleOrganizationDisconnected(payload, details = {}) {
-    const organizationId = typeof payload === "string" ? payload : payload?.organization_id || payload?.id;
+    const organizationId = typeof payload === "string" ? payload : payload?.organizationId || payload?.id;
     if (!organizationId) return;
 
     console.log(`[StorageManager] Processing organization eviction lifecycle for Org "${organizationId}"...`);
@@ -172,7 +172,7 @@ async function handleOrganizationDisconnected(payload, details = {}) {
         const orgSet = driverOrgRegistry.get(driverKey);
         if (orgSet && orgSet.has(organizationId)) {
             teardownPromises.push(
-                sendToWorker(worker, driverKey, organizationId, { organization_id: organizationId }, "orgDeleted", 10000)
+                sendToWorker(worker, driverKey, organizationId, { organizationId: organizationId }, "orgDeleted", 10000)
                     .then(() => {
                         console.log(`[StorageManager] Database deletion completed for driver "${driverKey}" on Org "${organizationId}".`);
                     })
@@ -253,7 +253,7 @@ async function fetchDriverScript(host, scriptPath, organizationId) {
     process.emit("usage", {
         type: "ingress",
         data: scriptText,
-        organization_id: organizationId
+        organizationId: organizationId
     });
 
     return scriptText;
@@ -375,20 +375,20 @@ function sendToWorker(worker, driverKey, organizationId, payloadData, action = "
  * 2. Active Worker thread isolate check for the driver.
  * 3. Inspect `.storage/${provider}.js` on local disk.
  *    -> If found, loads driver isolate from `.storage/${provider}.js`.
- * 4. Fallback to `Config.query({ type: "storage", organization_id })`.
+ * 4. Fallback to `Config.query({ type: "storage", organizationId })`.
  *    -> Resolves remote host/path, fetches driver script, persists to `.storage/${provider}.js`, and spawns worker.
  */
 async function resolveDriver(data) {
     const storageConfig = data.storageConfig || data.storage || {};
     const driverKey = (storageConfig.provider || storageConfig.driver || "").trim().toLowerCase();
-    const organizationId = data.organization_id;
+    const organizationId = data.organizationId;
 
     if (!driverKey) {
         throw new Error("Missing required 'provider' parameter in storage request configuration.");
     }
 
     if (!organizationId) {
-        throw new Error("Missing required 'organization_id' parameter in storage request payload.");
+        throw new Error("Missing required 'organizationId' parameter in storage request payload.");
     }
 
     // Register active mapping for tenant organization
@@ -434,7 +434,7 @@ async function resolveDriver(data) {
     if (!cachedServerConfig) {
         cachedServerConfig = await Config.query({
             type: "storage",
-            organization_id: organizationId
+            organizationId: organizationId
         });
     }
 
@@ -476,7 +476,7 @@ export async function send(data) {
         process.emit("usage", {
             type: "egress",
             data,
-            organization_id: data?.organization_id
+            organizationId: data?.organizationId
         });
 
         const resolution = await resolveDriver(data);
@@ -493,12 +493,12 @@ export async function send(data) {
         process.emit("usage", {
             type: "ingress",
             data: result,
-            organization_id: data?.organization_id
+            organizationId: data?.organizationId
         });
 
         return result;
     } catch (error) {
-        console.error(`[StorageManager] Strategy execution error for Org ${data?.organization_id}:`, error);
+        console.error(`[StorageManager] Strategy execution error for Org ${data?.organizationId}:`, error);
 
         const errorDetail = {
             message: error.message || error,

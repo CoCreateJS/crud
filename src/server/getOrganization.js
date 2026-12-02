@@ -23,12 +23,12 @@ export class GetOrganization {
         this.hosts = {};
 
         // Hook into global organization teardown event to cleanup cache
-        process.on('orgDisconnected', (organization_id, details = {}) => {
-            delete this.organizations[organization_id];
+        process.on('orgDisconnected', (organizationId, details = {}) => {
+            delete this.organizations[organizationId];
             for (const host in this.hosts) {
                 if (
-                    this.hosts[host] === organization_id ||
-                    String(this.hosts[host]?.uuid) === String(organization_id)
+                    this.hosts[host] === organizationId ||
+                    String(this.hosts[host]?.uuid) === String(organizationId)
                 ) {
                     delete this.hosts[host];
                 }
@@ -48,7 +48,7 @@ export class GetOrganization {
 
     /**
      * Local cached tenant configuration analyzer.
-     * @param {Object} data - Request payload containing host or organization_id
+     * @param {Object} data - Request payload containing host or organizationId
      * @returns {Promise<Object>} Organization context or error
      */
     async getOrganization(data) {
@@ -60,27 +60,27 @@ export class GetOrganization {
             if (!this.hosts[data.host]) {
                 this.hosts[data.host] = this.getOrg({
                     ...data,
-                    organization_id: undefined
+                    organizationId: undefined
                 });
             }
 
             const hostOrganization = await this.hosts[data.host];
             if (
-                !data.organization_id ||
-                String(data.organization_id) === String(hostOrganization?.uuid)
+                !data.organizationId ||
+                String(data.organizationId) === String(hostOrganization?.uuid)
             ) {
                 return hostOrganization;
             }
         }
 
-        if (data.organization_id) {
-            if (!this.organizations[data.organization_id]) {
-                this.organizations[data.organization_id] = this.getOrg({
+        if (data.organizationId) {
+            if (!this.organizations[data.organizationId]) {
+                this.organizations[data.organizationId] = this.getOrg({
                     ...data,
                     host: undefined
                 });
             }
-            return await this.organizations[data.organization_id];
+            return await this.organizations[data.organizationId];
         }
 
         return { serverOrganization: false, error: 'An organization could not be found' };
@@ -105,12 +105,12 @@ export class GetOrganization {
             database: 'app',
             array: 'organizations',
             host: null,
-            organization_id: config.organization_id
+            organizationId: config.organizationId
         };
 
 
-        if (data.organization_id) {
-            query.object = [{ uuid: data.organization_id }];
+        if (data.organizationId) {
+            query.object = [{ uuid: data.organizationId }];
         } else if (data.host) {
             query.filter = {
                 query: { host: { $elemMatch: { name: { $in: [data.host] } } } },
@@ -120,8 +120,8 @@ export class GetOrganization {
             return { serverOrganization: false, error: 'An organization could not be found' };
         }
 
-        if (!this.organizations[query.organization_id] && query.organization_id === config.organization_id) {
-            this.organizations[query.organization_id] = { ...config, isConfig: true };
+        if (!this.organizations[query.organizationId] && query.organizationId === config.organizationId) {
+            this.organizations[query.organizationId] = { ...config, isConfig: true };
         }
 
         let sendFn = typeof crud?.send === 'function' ? crud.send.bind(crud) : null;
@@ -135,10 +135,10 @@ export class GetOrganization {
         }
 
         let platformOrganization = organization?.object?.[0];
-        if (!platformOrganization && data.organization_id === config.organization_id) {
+        if (!platformOrganization && data.organizationId === config.organizationId) {
             // The configured organization can bootstrap itself through local CRUD
             // before its organization/key records have been created.
-            platformOrganization = { ...config, uuid: config.organization_id, organization_id: config.organization_id };
+            platformOrganization = { ...config, uuid: config.organizationId, organizationId: config.organizationId };
         }
         if (platformOrganization) {
             const organizationId = platformOrganization.uuid;
@@ -152,7 +152,7 @@ export class GetOrganization {
                     method: 'db.object.read',
                     storage: 'production',
                     database: 'app',
-                    organization_id: organizationId,
+                    organizationId: organizationId,
                     array: 'organizations',
                     host: null,
                     object: [{ uuid: organizationId }]

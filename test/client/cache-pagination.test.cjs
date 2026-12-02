@@ -17,7 +17,7 @@ function client({ connected = true } = {}) {
         ingest: async data => { ingested.push(data); }
     };
     const socket = {
-        connected, organization_id: async () => 'org', user_id: 'user',
+        connected, organizationId: async () => 'org', userId: 'user',
         listen: (method, receive) => listeners.set(method, receive),
         send: async data => {
             sent.push(data);
@@ -80,7 +80,7 @@ test('server scope learned online applies to offline reads without changing tran
 test('replica ingests successful Socket snapshots once and ignores failed responses', async () => {
     const { crud, ingested, listeners } = client();
     const data = { method: 'db.object.update', success: true,
-        organization_id: 'org', storage: 'dev', database: 'app', array: 'files',
+        organizationId: 'org', storage: 'dev', database: 'app', array: 'files',
         object: [{ uuid: 'id', name: 'committed' }] };
     listeners.get(data.method)(data);
     await crud.sync(data);

@@ -32,7 +32,7 @@ async function testObjects() {
             top: 'qwerty',
             sports: { basketball: { teams: ['lakers'] } },
             filter: {
-                query: { organization_id: "5ff747727005da1c272740ab" }
+                query: { organizationId: "5ff747727005da1c272740ab" }
             }
         }
     })
@@ -44,7 +44,7 @@ async function testObjects() {
         array: ['testCollection', 'testCollection1', 'testCollection2'],
         object: {
             filter: {
-                query: { organization_id: "5ff747727005da1c272740ab" }
+                query: { organizationId: "5ff747727005da1c272740ab" }
             }
         }
     })

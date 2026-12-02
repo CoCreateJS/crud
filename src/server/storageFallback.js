@@ -1,4 +1,4 @@
-export const ORGANIZATION_ID_DATABASE = '$organization_id';
+export const ORGANIZATION_ID_DATABASE = '$organizationId';
 
 export const defaultOrganizationStorageFallback = Object.freeze({
     database: ORGANIZATION_ID_DATABASE

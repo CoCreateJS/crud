@@ -29,7 +29,7 @@ The server runtime accepts a standardized payload with organization, logical sto
 
 Summary
 - Single, unified payload contract drives all operations (`method` determines behavior).
-- Operates in multi-tenant mode using `organization_id` to scope execution.
+- Operates in multi-tenant mode using `organizationId` to scope execution.
 - Supports parallel write/read across multiple storage adapters via `storage` array.
 
 Table of contents
@@ -44,7 +44,7 @@ Table of contents
 
 Features
 - Unified object payload API for all CRUD operations.
-- Multi-tenant isolation by `organization_id`.
+- Multi-tenant isolation by `organizationId`.
 - Parallel multi-storage execution when `storage` is an array.
 - Pluggable drivers via dynamic `import()`.
 - WebSocket integration for real-time actions and synchronization.
@@ -64,7 +64,7 @@ await crudServer.init(server);
 
 // After init, you can call the router directly
 await crudServer.send({
-  organization_id: 'org1',
+  organizationId: 'org1',
   method: 'db.object.create',
   array: 'users',
   storage: 'mongodb',
@@ -106,7 +106,7 @@ or specify its exact name. Other names resolve enabled storage records from
 
 Core payload contract
 - `method` (String) — dot-notated action identifier, e.g. `db.object.create`, `db.object.read`, `db.object.update`, `array.list`.
-- `organization_id` (String) — tenant identifier (required for multi-tenant deployments).
+- `organizationId` (String) — tenant identifier (required for multi-tenant deployments).
 - `array` (String) — logical collection/table name.
 - `storage` (String | Array<String>) — named storage adapter(s) to target. When an array is supplied, the same payload runs in parallel against each matching driver.
 - `object` (Array<Object>) — document(s) for create/update/delete operations.
@@ -118,7 +118,7 @@ Create
 ```javascript
 await crudServer.send({
   method: 'db.object.create',
-  organization_id: 'org1',
+  organizationId: 'org1',
   array: 'posts',
   storage: 'mongodb',
   object: [{ title: 'Hello', body: 'World' }]
@@ -129,7 +129,7 @@ Read (with filter)
 ```javascript
 const res = await crudServer.send({
   method: 'db.object.read',
-  organization_id: 'org1',
+  organizationId: 'org1',
   array: 'users',
   filter: { query: { email: 'alice@example.com' }, limit: 1 }
 });
@@ -139,7 +139,7 @@ Update (parallel to two storages)
 ```javascript
 await crudServer.send({
   method: 'db.object.update',
-  organization_id: 'org1',
+  organizationId: 'org1',
   array: 'users',
   storage: ['mongodb','pgsql-backup'],
   object: [{ _id: 'abc123', active: true }]
@@ -150,7 +150,7 @@ Delete
 ```javascript
 await crudServer.send({
   method: 'db.object.delete',
-  organization_id: 'org1',
+  organizationId: 'org1',
   array: 'sessions',
   object: [{ _id: 'session_xyz' }]
 });
@@ -171,8 +171,8 @@ await crud.socket.send({
   method: 'copilot.chat',
   copilot: {
     prompt: 'Generate a hero section',
-    organization_id: 'org1',
-    user_id: 'u1'
+    organizationId: 'org1',
+    userId: 'u1'
   }
 });
 
@@ -181,7 +181,7 @@ await crud.socket.send({
 ```
 
 Configuration & tips
-- Ensure `organization_id` is supplied for multi-tenant routing.
+- Ensure `organizationId` is supplied for multi-tenant routing.
 - `storage` and `database` are logical DB namespace selectors. DB applies host-based defaults when needed; Array is passed through unchanged.
 - Bootstrap values are loaded through `Config.prompt`. Local configuration under `crud` is then merged over the bootstrap values, followed by scoped platform `configs` records with `type: "crud"`. Database configuration has the highest precedence.
 - For long-running operations or streaming transports (AI sessions), implement plugin-level session tracking and persist conversation history via `server.crud` on the server side.
@@ -196,7 +196,7 @@ This software is dual-licensed under AGPLv3 and a commercial license. See the re
 
 Cluster initializes CoCreateDB with the server object. CoCreateDB owns directory
 configuration and attaches its instance as `server.db`. CRUD forwards each request
-with its supplied `organization_id`; DB resolves that organization through the
+with its supplied `organizationId`; DB resolves that organization through the
 platform context and executes in the tenant context. CRUD does not rewrite the
 organization ID, resolve a directory, construct a database, or route through
 storage providers. CRUD response delivery and mutation events remain in place.
@@ -226,7 +226,7 @@ standalone caller. The main dispatch calls `db.send()` after organization and
 host routing. CRUD does not resolve a directory, construct a DB, or import its
 provider/driver helpers. Their source files remain available for later work.
 
-The request `organization_id` remains the tenant scope throughout DB resolution,
+The request `organizationId` remains the tenant scope throughout DB resolution,
 execution, and response delivery. DB applies host-based namespace defaults and
 production/app defaults. Storage is a logical DB hierarchy name, never a provider
 selector. Array is forwarded unchanged. Internal organization lookups use the

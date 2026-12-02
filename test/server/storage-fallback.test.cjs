@@ -12,7 +12,7 @@ const sendCode = source.slice(source.indexOf('async function send(data)'), sourc
 async function route(organization, request) {
     let received;
     const send = vm.runInNewContext(sendCode + '\nsend', {
-        config: { organization_id: 'platform', storage: { provider: 'mongodb', connectionString: 'unused' }, organizationStorageFallback: false },
+        config: { organizationId: 'platform', storage: { provider: 'mongodb', connectionString: 'unused' }, organizationStorageFallback: false },
         getOrganization: async () => organization,
         db: { send: async data => { received = data; return { ...data, success: true, object: [] }; } },
         getDriver: async () => { throw Error('Unexpected driver selection'); },
@@ -26,13 +26,13 @@ async function route(organization, request) {
 }
 
 test('legacy provider configuration does not choose a backend or change namespace defaults', async () => {
-    const data = await route({ bootstrapStorage: { name: 'mongo', provider: 'mongodb' } }, { method: 'db.object.read', organization_id: 'tenant', array: 'files' });
+    const data = await route({ bootstrapStorage: { name: 'mongo', provider: 'mongodb' } }, { method: 'db.object.read', organizationId: 'tenant', array: 'files' });
     assert.equal(data.storage, 'production');
     assert.equal(data.database, 'app');
     assert.equal(data.array, 'files');
 });
 test('an explicitly selected logical namespace is independent of provider fallback', async () => {
-    const data = await route({}, { method: 'db.object.read', organization_id: 'tenant', storage: 'development', database: 'website', array: 'files' });
+    const data = await route({}, { method: 'db.object.read', organizationId: 'tenant', storage: 'development', database: 'website', array: 'files' });
     assert.equal(data.storage, 'development');
     assert.equal(data.database, 'website');
 });
@@ -70,7 +70,7 @@ test('named storages resolve from the tenant APIs using its bootstrap driver', a
     });
     assert.equal(storage.connectionUri, 'postgres://analytics');
     assert.equal(storage.url, undefined);
-    assert.equal(request.organization_id, 'tenant');
+    assert.equal(request.organizationId, 'tenant');
     assert.equal(request.database, 'tenant');
     assert.equal(request.array, 'apis');
     assert.equal(request.filter.query.name, 'analytics');
