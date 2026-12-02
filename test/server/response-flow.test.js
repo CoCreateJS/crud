@@ -7,9 +7,9 @@ import test from 'node:test';
 // Exercise the real dispatcher with isolated storage and transport services.
 const source = fs.readFileSync(new URL('../../src/server/index.js', import.meta.url), 'utf8');
 const helperStart = source.indexOf('function sendToServer(data)');
-const helper = source.slice(helperStart, source.indexOf('\nfunction normalizeOrganizationStorageFallback', helperStart));
+const helper = source.slice(helperStart, source.indexOf('\nexport async function loadCrudConfig', helperStart));
 const sendStart = source.indexOf('async function send(data)');
-const dispatcher = source.slice(sendStart, source.indexOf('\n/**', sendStart));
+const dispatcher = source.slice(sendStart, source.indexOf('\nconst serverModule', sendStart));
 
 function fixture({ deliver, driver, organization = {}, env = {}, ready = true } = {}) {
     const sent = [];
@@ -19,12 +19,24 @@ function fixture({ deliver, driver, organization = {}, env = {}, ready = true } 
     const changes = [];
     const storageLookups = [];
     const driverLookups = [];
+    const organizationLookups = [];
+    const dbRequests = [];
     events.on('crud-event', data => changes.push(data));
     const send = vm.runInNewContext(`${helper}\n${dispatcher}\nsend`, {
         server: { crud: ready ? {} : null, send(data) { sent.push(data); return deliver?.(data); } },
         config: { organization_id: 'platform' },
-        db: { send: driver || (async data => ({ ...data, object: [{ _id: 'record' }] })) },
-        getOrganization: async () => organization,
+        db: { execute: async data => {
+            dbRequests.push({ ...data })
+            const host = organization.host?.find(entry => entry.name === data.host)
+            if (host) {
+                data.storage ??= host.storage
+                data.database ??= host.database
+            }
+            data.storage ||= 'production'
+            data.database ||= 'app'
+            return (driver || (async value => ({ ...value, object: [{ _id: 'record' }] })))(data)
+        } },
+        getOrganization: async () => { organizationLookups.push(true); return organization },
         getStorage: async (...args) => {
             storageLookups.push(args);
             return { provider: 'mock', secret: 'storage-secret' };
@@ -40,10 +52,10 @@ function fixture({ deliver, driver, organization = {}, env = {}, ready = true } 
         process: events,
         console: { error: (...args) => errors.push(args) }
     });
-    return { send, sent, errors, changes, storageLookups, driverLookups };
+    return { send, sent, errors, changes, storageLookups, driverLookups, organizationLookups, dbRequests };
 }
 
-test('reads return their result without triggering mutation listeners', async () => {
+test('reads return their result and deliver it once', async () => {
     const f = fixture();
     const result = await f.send({ method: 'object.read', organization_id: 'tenant', array: 'keys' });
     assert.equal(result.object[0]._id, 'record');
@@ -51,19 +63,19 @@ test('reads return their result without triggering mutation listeners', async ()
     assert.equal(f.changes.length, 0);
 });
 
-test('an unrelated socket payload field survives CRUD results, delivery, and mutation events', async () => {
+test('an unrelated socket payload field survives CRUD results and delivery', async () => {
     const f = fixture();
     const socket = { purpose: 'application data' };
     const result = await f.send({ method: 'object.update', organization_id: 'tenant', array: 'records', socket });
     assert.equal(result.socket, socket);
     assert.equal(f.sent[0].socket, socket);
-    assert.equal(f.changes[0].socket, socket);
+    assert.equal(f.changes.length, 0);
 });
 
-test('successful mutations notify cache listeners once; failed writes do not', async () => {
+test('mutations return their result without emitting legacy CRUD events', async () => {
     const f = fixture();
     await f.send({ method: 'object.update', organization_id: 'tenant', array: 'keys' });
-    assert.equal(f.changes.length, 1);
+    assert.equal(f.changes.length, 0);
     const failed = fixture({ driver: async data => ({ ...data, error: ['write failed'] }) });
     const result = await failed.send({ method: 'object.update', organization_id: 'tenant', array: 'keys' });
     assert.equal(result.error[0], 'write failed');
@@ -88,18 +100,15 @@ for (const mode of ['throw', 'reject', 'pending']) {
     });
 }
 
-test('platform storage fallback replies in the original tenant scope', async () => {
+test('CRUD preserves the organization ID supplied by the request through response delivery', async () => {
     const f = fixture();
     const result = await f.send({
-        method: 'object.read', organization_id: 'platform', database: 'platform',
-        replyOrganizationId: 'tenant', array: 'files', socketId: 'socket', clientId: 'client', uuid: 'request'
+        method: 'object.read', organization_id: 'tenant', array: 'files', socketId: 'socket', clientId: 'client', uuid: 'request'
     });
     assert.equal(result.organization_id, 'tenant');
-    assert.equal(result.database, 'platform');
-    assert.deepEqual(f.sent.map(data => data.organization_id), ['platform', 'tenant']);
-    assert.equal(f.sent[1].socketId, 'socket');
-    assert.equal(f.sent[1].uuid, 'request');
-    assert.equal('replyOrganizationId' in f.sent[1], false);
+    assert.deepEqual(f.sent.map(data => data.organization_id), ['tenant']);
+    assert.equal(f.sent[0].socketId, 'socket');
+    assert.equal(f.sent[0].uuid, 'request');
 });
 
 test('driver failures return an error without exposing storage credentials', async () => {
@@ -131,7 +140,7 @@ test('direct DB dispatch executes a mutation once despite old client storage nam
     await f.send({ method: 'object.update', organization_id: 'tenant', database: 'dev', array: 'files', storage: 'development' });
     assert.deepEqual(f.driverLookups, []);
     assert.equal(f.storageLookups.length, 0);
-    assert.equal(f.changes.length, 1);
+    assert.equal(f.changes.length, 0);
 });
 
 test('direct DB dispatch covers platform databases and bootstrap reads', async () => {
@@ -158,13 +167,15 @@ test('bootstrap selects DB and publishes CRUD before awaiting database config', 
     assert.equal(initSource.includes('getDriver(primaryStorage.provider)'), false);
 });
 
-test('CRUD resolves host defaults, preserves explicit namespace values, and never rewrites array', async () => {
+test('CRUD forwards organization resolution to DB; DB applies host defaults and preserves explicit namespace values', async () => {
     const organization = { host: [{ name: 'example.test', storage: 'development', database: 'website', array: 'ignored' }] };
     const f = fixture({ organization });
     const defaults = await f.send({ method: 'object.read', organization_id: 'tenant', host: 'example.test', array: 'caller' });
     assert.equal(defaults.storage, 'development');
     assert.equal(defaults.database, 'website');
     assert.equal(defaults.array, 'caller');
+    assert.equal(f.dbRequests[0].storage, undefined, 'CRUD leaves organization-specific routing to DB');
+    assert.equal(f.organizationLookups.length, 0, 'CRUD does not resolve organization for db.send');
     const explicit = await f.send({ method: 'object.read', organization_id: 'tenant', host: 'example.test', storage: 'test', database: 'custom', array: 'caller' });
     assert.equal(explicit.storage, 'test');
     assert.equal(explicit.database, 'custom');

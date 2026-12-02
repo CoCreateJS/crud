@@ -157,12 +157,12 @@ await crudServer.send({
 ```
 
 WebSocket / transport patterns
-- The client-side `@cocreate/crud/client` sends the same unified payload via `crud.send()` and can route eligible requests through IndexedDB and the CoCreate socket client.
+- The browser CRUD client uses the CoCreateDB replica for local execution and sends the original transaction over Socket. Connected callers receive the server result. Offline callers can read the local replica or apply writes while Socket queues delivery. Successful server envelopes are ingested into the replica. Client `storage` and `database` are logical scope names.
 - On the server, socket messages map directly into the same `crudServer.send(payload)` contract. This keeps the client and server API identical and stateless.
 
-`await crudServer.send(payload)` returns the processed storage response independently of message delivery. Delivery failures are reported without retrying the operation or leaving its promise pending. Only successful create, update, and delete operations emit `crud-event`; reads do not invalidate authorization caches.
+`await crudServer.send(payload)` returns the processed storage response independently of message delivery. Delivery failures are reported without retrying the operation or leaving its promise pending.
 
-When SocketServer redirects storage authorization to the platform organization, its trusted `replyOrganizationId` preserves the original tenant response scope. Private application queries, including credential lookups, omit client destinations, broadcast flags, and the outer request UUID. The application's final response retains those reply fields.
+Each socket request keeps the authenticated connection's organization ID through authorization, DB resolution, and response delivery. Private application queries, including credential lookups, omit client destinations, broadcast flags, and the outer request UUID. The application's final response retains those reply fields.
 
 Example: sending an AI prompt to a Copilot plugin (convention)
 ```javascript
@@ -182,9 +182,8 @@ await crud.socket.send({
 
 Configuration & tips
 - Ensure `organization_id` is supplied for multi-tenant routing.
-- `storage` is one logical DB namespace, defaulting to `production`; `database` defaults to `app`. Explicit values take precedence over hostname defaults. Array is passed through unchanged.
+- `storage` and `database` are logical DB namespace selectors. DB applies host-based defaults when needed; Array is passed through unchanged.
 - Bootstrap values are loaded through `Config.prompt`. Local configuration under `crud` is then merged over the bootstrap values, followed by scoped platform `configs` records with `type: "crud"`. Database configuration has the highest precedence.
-- `organizationStorageFallback` controls routing when an organization has no storage. Its optional `storage` names a platform storage; when omitted, the platform default is used. `database: "$organization_id"` keeps a database per tenant, while another string selects a literal shared database. Set the option to `false` to disable fallback. File requests retain host-owned routing and always use the platform default storage with the requesting organization database when storage fallback is needed.
 - For long-running operations or streaming transports (AI sessions), implement plugin-level session tracking and persist conversation history via `server.crud` on the server side.
 
 Contributing
@@ -196,11 +195,11 @@ This software is dual-licensed under AGPLv3 and a commercial license. See the re
 ## CoCreateDB integration
 
 Cluster initializes CoCreateDB with the server object. CoCreateDB owns directory
-configuration and attaches its instance as `server.db`. CRUD resolves organization
-and host context, then calls `server.db.send()` for each request. It does not
-resolve a directory, construct a database, or route through storage providers.
-Storage names remain logical namespaces. CRUD response delivery and mutation
-events remain in place.
+configuration and attaches its instance as `server.db`. CRUD forwards each request
+with its supplied `organization_id`; DB resolves that organization through the
+platform context and executes in the tenant context. CRUD does not rewrite the
+organization ID, resolve a directory, construct a database, or route through
+storage providers. CRUD response delivery and mutation events remain in place.
 
 CoCreateDB prompts for `db.directory` when no directory is configured; a blank
 answer uses the current working directory. `COCREATE_DB_DIRECTORY` can override
@@ -216,11 +215,9 @@ instance to CRUD. Server CRUD requires an initialized `server.db` service.
 
 ### CoCreateDB update results
 
-The DB driver returns changed-field `$set`/`$unset` patches for existing-object
-updates, with `_id` and routing references. Reads and creates remain complete
-records. Receivers merge patches, and browser cache-only `$update` snapshots stay
-out of socket transport. Incoming socket patches are cloned for cache sync and
-are not upserted into incomplete browser records when their base is missing.
+The DB returns complete records under the target root and may also return
+accepted mutations under `$update`. The browser replica ingests the complete
+records. Outgoing Socket requests carry the original update intent.
 
 ### Direct DB hierarchy routing
 
@@ -229,9 +226,8 @@ standalone caller. The main dispatch calls `db.send()` after organization and
 host routing. CRUD does not resolve a directory, construct a DB, or import its
 provider/driver helpers. Their source files remain available for later work.
 
-The request organization_id remains the tenant scope. Explicit storage/database
-values win; a hostname fills missing values, followed by production/app defaults.
-Storage is a logical DB hierarchy name, never a provider selector. Array is
-forwarded unchanged, with no hostname override or default. Internal organization
-lookups use production/app and disable hostname fallback explicitly. A configured
-organization can bootstrap local CRUD before organization or key records exist.
+The request `organization_id` remains the tenant scope throughout DB resolution,
+execution, and response delivery. DB applies host-based namespace defaults and
+production/app defaults. Storage is a logical DB hierarchy name, never a provider
+selector. Array is forwarded unchanged. Internal organization lookups use the
+platform context to resolve tenant records, then initialize the tenant context.

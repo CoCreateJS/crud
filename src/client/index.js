@@ -28,24 +28,48 @@ import {
     getValueFromObject,
     getAttributeNames,
     setAttributeNames,
-    isValidDate
+    uuid
 } from "@cocreate/utils";
 
 const isBrowser = typeof window !== "undefined";
-let dbInstance = null;
+let replica;
+const ingested = new WeakMap();
 
-// Dynamic environmental lazy loading of browser-only storage engines (IndexedDB)
-// using a non-awaited promise chain to avoid Node.js require() async errors.
-if (isBrowser) {
-    import("@cocreate/indexeddb")
-        .then((indexeddbModule) => {
-            const rawIndexeddb = indexeddbModule.default || indexeddbModule;
-            dbInstance = rawIndexeddb && (rawIndexeddb.default || rawIndexeddb);
-        })
-        .catch((error) => {
-            console.warn("[@cocreate/crud/client] Safe Dynamic Fallback: Failed to load browser-only storage engine @cocreate/indexeddb.", error);
+function getReplica() {
+    if (!isBrowser) return;
+    return replica ??= import("@cocreate/db/client")
+        .then(({ init }) => init())
+        .catch(error => {
+            console.warn("[@cocreate/crud/client] Browser DB is unavailable.", error);
         });
 }
+
+function scopeKey(data) {
+    return "CoCreateDB.scope:" + JSON.stringify([
+        data.organization_id, data.host ?? window.location.hostname, data.storage, data.database
+    ]);
+}
+
+function localScope(data) {
+    let scope;
+    try { scope = JSON.parse(window.localStorage.getItem(scopeKey(data))); } catch {}
+    return {
+        ...data,
+        storage: data.storage ?? scope?.storage ?? "production",
+        database: data.database ?? scope?.database ?? "app"
+    };
+}
+
+function rememberScope(request, response) {
+    if (response?.success !== true || !response.storage || !response.database) return;
+    try {
+        window.localStorage.setItem(scopeKey(request), JSON.stringify({
+            storage: response.storage, database: response.database
+        }));
+    } catch {}
+}
+
+const dbMethod = /^(?:db\.)?([^.]+)\.(create|read|update|delete)$/;
 
 const CoCreateCRUD = {
     /**
@@ -61,20 +85,14 @@ const CoCreateCRUD = {
  * @environment client
  * @environment server
  */
-    database: isBrowser
-        ? window.location.hostname.startsWith("dev.")
-            ? "dev"
-            : window.location.hostname.startsWith("test.")
-                ? "test"
-                : ""
-        : "",
+    database: "",
     /**
      * Performs a crud action using the define method.
      *
      * @see https://CoCreateJS.com/docs/objects.html#send
      * @param {Object} data - Configuration and parameters payload
      * @param {Object} [options] - Local request options
-     * @param {boolean} [options.cache=true] - Allow reads from the browser cache
+     * @param {boolean} [options.cache=true] - Allow offline reads from the browser replica
      * @return {Promise} The data read from the defined db's. Errors are logged and can be found in the data object
  * @private
  * @environment client
@@ -82,54 +100,40 @@ const CoCreateCRUD = {
  */
     send: async function (data, options = {}) {
         if (!data) return null;
-        if (!data.method) {
-            // TODO: errorhandler(data, 'data.method is required')
-            return data;
+        if (!data.method) return data;
+
+        const payload = { ...data, timeStamp: data.timeStamp ?? new Date().toISOString() };
+        payload.organization_id ||= await this.socket.organization_id();
+        payload.user_id ||= await this.socket.user_id;
+        if (!payload.database && this.database) payload.database = this.database;
+
+        const [, root, operation] = dbMethod.exec(payload.method) ?? [];
+        const db = root && await getReplica();
+        if (db && operation === "create" && payload[root] !== undefined) {
+            const identify = value => value && typeof value === "object"
+                ? { ...value, uuid: value.uuid ?? uuid().replaceAll("-", ""),
+                    ...(root === "object" && value._id == null ? { _id: ObjectId().toString() } : {}) }
+                : value;
+            payload[root] = Array.isArray(payload[root]) ? payload[root].map(identify) : identify(payload[root]);
         }
 
-        data.timeStamp = new Date().toISOString();
-
-        if (!data.organization_id) {
-            data.organization_id = await this.socket.organization_id();
-        }
-
-        if (!data.user_id) {
-            data.user_id = await this.socket.user_id;
-        }
-
-        if (!data.database && this.database) {
-            data.database = this.database;
-        }
-
-        const forTransport = payload => payload?.method === 'object.update' && Array.isArray(payload.object)
-            ? { ...payload, object: payload.object.map(({ $update, ...changes }) => changes) }
-            : payload;
-        let response;
-        if (
-            isBrowser && dbInstance && options.cache !== false
-        ) {
-            response = await dbInstance.send(data);
-
-            const type = data.method.split(".")[0];
-            if (
-                !this.socket.connected ||
-                (type && response?.[type]?.length)
-            ) {
-                if (response?.object && response?.object[0] && response?.object[0]?.organization_id) {
-                    this.socket.send(forTransport(response));
-                    return response;
-                }
-            } else if (
-                data.storage === "indexeddb" ||
-                (Array.isArray(data.storage) &&
-                    data.storage.length === 1 &&
-                    data.storage[0] === "indexeddb")
-            ) {
-                return response;
+        const offline = db && !this.socket.connected;
+        const local = db && (operation !== "read" || options.cache !== false)
+            ? await db.execute(localScope(payload))
+            : undefined;
+        const method = payload.method.startsWith("db.") ? payload.method : `db.${payload.method}`;
+        const response = this.socket.send({ ...payload, method }).then(async result => {
+            if (db) {
+                rememberScope(payload, result);
+                await this.sync(result);
             }
+            return result;
+        });
+        if (offline && local) {
+            response.catch(error => console.warn("[@cocreate/crud/client] Queued DB request failed.", error));
+            return local;
         }
-
-        return await this.socket.send(forTransport(response || data));
+        return await response;
     },
 
     listen: function (method, callback) {
@@ -137,207 +141,23 @@ const CoCreateCRUD = {
     },
 
     syncListeners: function () {
-        const type = [
-            "storage",
-            "database",
-            "array",
-            "index",
-            "object"
-        ];
-        const method = ["create", "read", "update", "delete"];
-
-        for (let i = 0; i < type.length; i++) {
-            for (let j = 0; j < method.length; j++) {
-                const action = type[i] + "." + method[j];
-                const self = this;
-                this.listen(action, function (data) {
-                    self.sync(data);
-                });
+        for (const root of ["storage", "database", "array", "index", "object"]) {
+            for (const operation of ["create", "read", "update", "delete"]) {
+                const receive = data => { void this.sync(data); };
+                this.listen(`db.${root}.${operation}`, receive);
+                this.listen(`${root}.${operation}`, receive);
             }
         }
     },
 
     sync: async function (data) {
-        if (!data.database && this.database) {
-            data.database = this.database;
+        if (!isBrowser || data?.success !== true || !dbMethod.test(data.method)) return;
+        let task = ingested.get(data);
+        if (!task) {
+            task = getReplica().then(db => db?.ingest(localScope(data)));
+            ingested.set(data, task);
         }
-
-        if (
-            dbInstance &&
-            data.uuid &&
-            data.status &&
-            data.status == "received" &&
-            !data.synced
-        ) {
-            if (data.method.endsWith(".read")) {
-                if (this.socket.frameId === data.frameId) {
-                    const self = this;
-                    let type = data.method.split(".")[0];
-                    if (!data[type] || !data[type].length) return;
-                    // let deletedItems = await this.getDeletedItems()
-                    let isDeleted = ""; // this.isDeleted(type, items[i], deletedItems)
-
-                    if (isDeleted) {
-                        console.log("sync failed item recently deleted");
-                    } else {
-                        for (let i = 0; i < data[type].length; i++) {
-                            let key, value;
-                            if (
-                                data[type][i].updated &&
-                                data[type][i].updated.on
-                            ) {
-                                key = "updated.on";
-                                value = data[type][i].updated.on;
-                            } else if (
-                                data[type][i].created &&
-                                data[type][i].created.on
-                            ) {
-                                key = "created.on";
-                                value = data[type][i].created.on;
-                            } else continue;
-
-                            let response = {
-                                clientId: data.clientId,
-                                frameId: data.frameId,
-                                socketId: data.socketId,
-                                method: type + ".read",
-                                user_id: data.user_id,
-                                organization_id: data.organization_id
-                            };
-                            if (data.database) {
-                                response.database = data.database;
-                            }
-
-                            if (type === "object") {
-                                response[type] = {
-                                    _id: data[type][i]._id
-                                };
-                                response.array = data.array;
-                            } else {
-                                response[type] = data[type][i].name;
-                            }
-
-                            response = await dbInstance.send(response);
-                            let objLength = Object.keys(response[type][0]).length;
-                            if (
-                                !response[type].length ||
-                                (type === "object" &&
-                                    response[type][0] &&
-                                    response[type][0]._id &&
-                                    objLength === 1)
-                            ) {
-                                response.method = type + ".create";
-                                response[type] = data[type][i];
-                                response.synced = true;
-                                response = await dbInstance.send(response);
-
-                                self.socket.sendLocalMessage(response);
-                            } else {
-                                let queryValue = value;
-                                let dataValue = getValueFromObject(
-                                    response[type][0],
-                                    key
-                                );
-                                if (
-                                    isValidDate(queryValue) &&
-                                    isValidDate(dataValue)
-                                ) {
-                                    queryValue = new Date(queryValue);
-                                    dataValue = new Date(dataValue);
-                                } else if (
-                                    !response[type][0].organization_id
-                                ) {
-                                    console.log("invalid date");
-                                }
-
-                                if (dataValue < queryValue) {
-                                    response.method = type + ".update";
-                                    response[type] = data[type][i];
-                                    response.synced = true;
-                                    response = await dbInstance.send(response);
-
-                                    self.socket.sendLocalMessage(response);
-                                }
-                            }
-                        }
-                    }
-                }
-            } else if (
-                !data.synced && this.socket.frameId === data.receiverFrameId
-            ) {
-                data.synced = true;
-                const cached = { ...data, object: data.object?.map(record => structuredClone(record)) };
-                if (data.method === 'object.update' && data.object?.some(record => record.$set || record.$unset))
-                    cached.upsert = false;
-                await dbInstance.send(cached);
-                // self.socket.sendLocalMessage(response);
-            }
-        }
-    },
-
-    syncServer: function () {
-        const self = this;
-        const promise = indexedDB.databases();
-        promise.then((databases) => {
-            for (let database of databases) {
-                if (
-                    !["socketSync", "crudSync"].includes(database.name)
-                ) {
-                    let dbRequest = indexedDB.open(database.name);
-                    dbRequest.onsuccess = function () {
-                        let db = dbRequest.result;
-                        let objectStoreNames = Array.from(
-                            db.objectStoreNames
-                        );
-
-                        let arrayLength = objectStoreNames.length;
-                        for (let array of objectStoreNames) {
-                            let transaction = db.transaction(
-                                [array],
-                                "readonly"
-                            );
-                            let objectStore =
-                                transaction.objectStore(array);
-
-                            let objectRequest = objectStore.getAll();
-                            objectRequest.onsuccess = function () {
-                                arrayLength -= 1;
-                                let data = {
-                                    method: "syncServer",
-                                    database: database.name,
-                                    array,
-                                    object: objectRequest.result
-                                };
-                                self.socket.send(data);
-                                console.log("sync success", {
-                                    database: database.name,
-                                    array
-                                });
-                                if (!arrayLength && db.close) {
-                                    db.close();
-                                    console.log("sync completed");
-                                }
-                            };
-
-                            objectRequest.onerror = function () {
-                                console.log("sync failed", {
-                                    database: database.name,
-                                    array
-                                });
-                                if (!arrayLength && db.close) {
-                                    db.close();
-                                    console.log("sync completed");
-                                }
-                            };
-                        }
-                    };
-
-                    dbRequest.onerror = function () {
-                        console.log(dbRequest.error, database);
-                    };
-                }
-            }
-        });
+        return await task;
     },
 
     ObjectId,

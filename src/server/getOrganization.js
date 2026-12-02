@@ -28,7 +28,7 @@ export class GetOrganization {
             for (const host in this.hosts) {
                 if (
                     this.hosts[host] === organization_id ||
-                    String(this.hosts[host]?._id) === String(organization_id)
+                    String(this.hosts[host]?.uuid) === String(organization_id)
                 ) {
                     delete this.hosts[host];
                 }
@@ -67,7 +67,7 @@ export class GetOrganization {
             const hostOrganization = await this.hosts[data.host];
             if (
                 !data.organization_id ||
-                String(data.organization_id) === String(hostOrganization?._id)
+                String(data.organization_id) === String(hostOrganization?.uuid)
             ) {
                 return hostOrganization;
             }
@@ -110,7 +110,7 @@ export class GetOrganization {
 
 
         if (data.organization_id) {
-            query.object = [{ _id: data.organization_id }];
+            query.object = [{ uuid: data.organization_id }];
         } else if (data.host) {
             query.filter = {
                 query: { host: { $elemMatch: { name: { $in: [data.host] } } } },
@@ -138,10 +138,10 @@ export class GetOrganization {
         if (!platformOrganization && data.organization_id === config.organization_id) {
             // The configured organization can bootstrap itself through local CRUD
             // before its organization/key records have been created.
-            platformOrganization = { ...config, _id: config.organization_id, organization_id: config.organization_id };
+            platformOrganization = { ...config, uuid: config.organization_id, organization_id: config.organization_id };
         }
         if (platformOrganization) {
-            const organizationId = platformOrganization._id;
+            const organizationId = platformOrganization.uuid;
             // The nested tenant read needs this connection context before the
             // tenant has an organization record of its own.
             this.organizations[organizationId] = platformOrganization;
@@ -155,7 +155,7 @@ export class GetOrganization {
                     organization_id: organizationId,
                     array: 'organizations',
                     host: null,
-                    object: [{ _id: organizationId }]
+                    object: [{ uuid: organizationId }]
                 });
             } catch (error) {
                 delete this.organizations[organizationId];

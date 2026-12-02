@@ -18,8 +18,7 @@
 
 import Config from '@cocreate/config';
 import { EventEmitter } from 'node:events';
-import { dotNotationToObject, sortData } from "@cocreate/utils";
-import GetOrganization from './getOrganization.js';
+import { dotNotationToObject } from "@cocreate/utils";
 
 let server = null;
 let db = null;
@@ -30,14 +29,11 @@ let db = null;
  */
 let config = null;
 let initialized = false;
-let getOrganization = null;
 let crudServer = null;
 
 function sendToServer(data) {
-    const envelope = { ...data };
-    delete envelope.replyOrganizationId;
     try {
-        return Promise.resolve(server.send(envelope)).catch(error => {
+        return Promise.resolve(server.send({ ...data })).catch(error => {
             console.error('[@cocreate/crud/server] Response delivery failed:', error);
         });
     } catch (error) {
@@ -67,7 +63,7 @@ export async function loadCrudConfig() {
 
 
 /**
- * Initializes the CrudServer module, prompts/loads configuration, and binds socket listeners.
+ * Initializes the CrudServer module and loads its configuration.
  * The DB service is bound before organization/configuration reads begin.
  *
  * @param {Object} Server - CoCreateServer instance context
@@ -86,37 +82,30 @@ export async function init(Server, options = {}) {
         'organization_id': { prompt: 'Enter your organization_id: ' },
         'host': { prompt: 'Enter your host: ' }
     });
-    if (!config.organization_id) throw new Error('Missing bootstrap organization_id.');
+    config.organization_id = server.uuid ?? config.uuid ?? config.organization_id;
+    if (!config.organization_id) throw new Error('Missing bootstrap organization UUID.');
 
     db = server.db ?? options.db;
-    if (!db || typeof db.send !== 'function')
+    if (!db || typeof db.execute !== 'function')
         throw new Error('CoCreateDB must be initialized on the server or passed to CrudServer.');
 
-    crudServer = { config, send };
-
-    getOrganization = GetOrganization.init(crudServer);
-    crudServer.getOrganization = getOrganization;
+    crudServer = { config, send, getOrganization };
     // Logging can issue CRUD while the initial DB preload/config read is pending.
     if (server) server.crud = crudServer;
 
     await loadCrudConfig();
 
-    const types = ['storage', 'database', 'array', 'index', 'object'];
-    const methods = ['create', 'read', 'update', 'delete'];
-
-    for (const type of types) {
-        for (const method of methods) {
-            const action = `${type}.${method}`;
-            server.on(action, data => send(data));
-        }
-    }
-
     return crudServer;
+}
+
+async function getOrganization(selector) {
+    try { return await db.organizations.get(selector); }
+    catch (error) { return { serverOrganization: false, error: error.message }; }
 }
 
 /**
  * Main CRUD payload dispatcher.
- * Resolves organization/hostname defaults and calls CoCreateDB directly.
+ * Forwards each request to CoCreateDB, which owns organization resolution.
  *
  * @param {Object} data - Request query payload
  * @returns {Promise<Object>} Processed response payload
@@ -124,70 +113,17 @@ export async function init(Server, options = {}) {
  * @environment server
  */
 async function send(data) {
-    const requestOrganizationId = data.replyOrganizationId || data.organization_id;
     try {
-        if (!data.organization_id || !config) {
-            data.error = 'Missing an organization_id';
+        if (!config || (!data.organization_id && !data.host)) {
+            data.error = config ? 'Missing an organization_id or host' : 'CRUD server configuration is unavailable';
             return data;
         }
 
-        if (data.host === undefined && data.organization_id === config.organization_id) {
-            data.host = config.host;
-        }
+        data = await db.execute(data);
 
-        let organization = await getOrganization(data);
-
-        if (organization.error) {
-            return organization;
-        }
-
-        if (!data['timeStamp']) {
-            data['timeStamp'] = new Date().toISOString();
-        }
-
-        if (organization.host) {
-            let host = organization.host;
-            let hostname = data.host;
-
-            for (let i = 0; i < host.length; i++) {
-                if (host[i].name === hostname) {
-                    if (!data.storage && host[i].storage) data.storage = host[i].storage;
-                    if (!data.database && host[i].database) data.database = host[i].database;
-                    break;
-                }
-            }
-        }
-
-        data.storage ||= 'production';
-        data.database ||= 'app';
-
-
-        const filterStartingIndex =
-            data.filter?.startingIndex ?? data.filter?.index ?? 0;
-
-        delete data.persistenceConfig;
-        data = await db.send(data, { organization });
-
-
-        applyFilterMetadata(data, filterStartingIndex);
-
-        delete data.persistenceConfig;
-
-        if (data.organization_id === config.organization_id &&
-            requestOrganizationId !== data.organization_id) {
-            sendToServer(data);
-            data.organization_id = requestOrganizationId;
-        }
         sendToServer(data);
-        const hasErrors = Array.isArray(data.error) ? data.error.length > 0 : Boolean(data.error);
-        if (!hasErrors && data.success !== false && /\.(create|update|delete)$/.test(data.method)) {
-            const eventData = { ...data };
-            delete eventData.replyOrganizationId;
-            process.emit('crud-event', eventData);
-        }
         return data;
     } catch (error) {
-        delete data.persistenceConfig;
         if (typeof errorHandler === 'function') {
             errorHandler(data, error);
         } else {
@@ -198,57 +134,11 @@ async function send(data) {
     }
 }
 
-/**
- *
- * @public
- * @environment server
- */
-export function getFilterCount(filter) {
-    if (!Array.isArray(filter?.storages) || !filter.storages.length)
-        return;
-
-    const datasets = new Map();
-
-    for (const metadata of filter.storages) {
-        if (
-            metadata?.database === undefined ||
-            metadata?.array === undefined ||
-            typeof metadata.count !== "number" ||
-            !Number.isFinite(metadata.count)
-        ) continue;
-
-        const key = JSON.stringify([metadata.database, metadata.array]);
-        const count = datasets.get(key);
-
-        if (count === undefined || metadata.count > count)
-            datasets.set(key, metadata.count);
-    }
-
-    let count = 0;
-    for (const datasetCount of datasets.values()) count += datasetCount;
-    return count;
-}
-
-function applyFilterMetadata(data, startingIndex) {
-    if (!data.filter) return;
-
-    const type = data.method.split(".")[0];
-    if (!Array.isArray(data[type])) return;
-
-    if (data.filter.sort?.length)
-        data[type] = sortData(data[type], data.filter.sort);
-
-    const count = getFilterCount(data.filter);
-    if (count !== undefined) data.filter.count = count;
-
-    data.filter.startingIndex = startingIndex;
-    data.filter.index = startingIndex + data[type].length;
-}
-
 const serverModule = {
     init,
     config,
-    send
+    send,
+    getOrganization
 };
 
 export { serverModule as crudServer };
