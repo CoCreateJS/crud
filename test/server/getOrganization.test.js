@@ -153,13 +153,13 @@ async function createTenantResolver(t, options = {}) {
             }
             assert.equal(storageConfig, options.missingPlatform ? (organization.bootstrapStorage || organization.storage || runtime.config.storage) : storage,
                 'Use the organization storage or configured platform fallback');
-            if (request.method === 'object.read') {
+            if (request.method === 'db.object.read') {
                 if (options.throwRead) throw new Error('Connection refused');
                 if (options.readError) return { error: ['Authentication failed'] };
                 if (options.rejectedRead) return { success: false };
                 return { object: tenantOrganization ? [tenantOrganization] : [] };
             }
-            assert.equal(request.method, 'object.create');
+            assert.equal(request.method, 'db.object.create');
             tenantOrganization = request.object;
             return { object: [tenantOrganization] };
         }
@@ -186,7 +186,7 @@ for (const lookup of [
         assert.equal(requests[0].organization_id, 'platform');
         assert.equal(requests[1].organization_id, 'tenant');
         const result = await runtime.send({
-            method: 'object.create', organization_id: 'tenant', array: 'organizations',
+            method: 'db.object.create', organization_id: 'tenant', array: 'organizations',
             object: { _id: 'tenant', name: 'First tenant organization' }
         });
         assert.equal(result.error, undefined);

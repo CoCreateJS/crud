@@ -59,7 +59,7 @@ export async function getStorage({ organization, organizationId, name }) {
     }
 
     const response = await bootstrapDriver.send({
-        method: "object.read",
+        method: "db.object.read",
         organization_id: organizationId,
         database: organizationId,
         array: "apis",

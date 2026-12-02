@@ -26,13 +26,13 @@ async function route(organization, request) {
 }
 
 test('legacy provider configuration does not choose a backend or change namespace defaults', async () => {
-    const data = await route({ bootstrapStorage: { name: 'mongo', provider: 'mongodb' } }, { method: 'object.read', organization_id: 'tenant', array: 'files' });
+    const data = await route({ bootstrapStorage: { name: 'mongo', provider: 'mongodb' } }, { method: 'db.object.read', organization_id: 'tenant', array: 'files' });
     assert.equal(data.storage, 'production');
     assert.equal(data.database, 'app');
     assert.equal(data.array, 'files');
 });
 test('an explicitly selected logical namespace is independent of provider fallback', async () => {
-    const data = await route({}, { method: 'object.read', organization_id: 'tenant', storage: 'development', database: 'website', array: 'files' });
+    const data = await route({}, { method: 'db.object.read', organization_id: 'tenant', storage: 'development', database: 'website', array: 'files' });
     assert.equal(data.storage, 'development');
     assert.equal(data.database, 'website');
 });

@@ -39,7 +39,7 @@ for (const storage of ['dev', 'production', 'indexeddb', undefined]) {
     test(`local execution and Socket keep the original page request for ${storage}`, async () => {
         const { crud, sent, executed, ingested } = client();
         const filter = { query: { score: { $gt: 10 } }, index: 24, limit: 24, loadMore: true };
-        const result = await crud.send({ method: 'object.read', storage, array: 'files', filter });
+        const result = await crud.send({ method: 'db.object.read', storage, array: 'files', filter });
         assert.equal(sent[0].method, 'db.object.read');
         assert.equal(sent[0].filter, filter);
         assert.equal(executed[0].filter, filter);
@@ -52,7 +52,7 @@ for (const storage of ['dev', 'production', 'indexeddb', undefined]) {
 test('offline writes return local results and queue the original mutation', async () => {
     const { crud, sent, executed } = client({ connected: false });
     const object = { uuid: 'id', $inc: { score: 1 } };
-    const result = await crud.send({ method: 'object.update', array: 'files', object });
+    const result = await crud.send({ method: 'db.object.update', array: 'files', object });
     assert.equal(result.object[0].uuid, 'local');
     assert.equal(executed[0].object, object);
     assert.equal(sent[0].object, object);
@@ -60,7 +60,7 @@ test('offline writes return local results and queue the original mutation', asyn
 
 test('local and remote creates share the same identity', async () => {
     const { crud, sent, executed } = client();
-    await crud.send({ method: 'object.create', array: 'files', object: { name: 'file' } });
+    await crud.send({ method: 'db.object.create', array: 'files', object: { name: 'file' } });
     assert.equal(executed[0].object.uuid, 'localuuid');
     assert.equal(sent[0].object.uuid, executed[0].object.uuid);
     assert.equal(sent[0].object._id, executed[0].object._id);

@@ -65,7 +65,7 @@ await crudServer.init(server);
 // After init, you can call the router directly
 await crudServer.send({
   organization_id: 'org1',
-  method: 'object.create',
+  method: 'db.object.create',
   array: 'users',
   storage: 'mongodb',
   object: [{ name: 'Alice', email: 'alice@example.com' }]
@@ -105,7 +105,7 @@ or specify its exact name. Other names resolve enabled storage records from
 `apis` using the bootstrap connection.
 
 Core payload contract
-- `method` (String) — dot-notated action identifier, e.g. `object.create`, `object.read`, `object.update`, `array.list`.
+- `method` (String) — dot-notated action identifier, e.g. `db.object.create`, `db.object.read`, `db.object.update`, `array.list`.
 - `organization_id` (String) — tenant identifier (required for multi-tenant deployments).
 - `array` (String) — logical collection/table name.
 - `storage` (String | Array<String>) — named storage adapter(s) to target. When an array is supplied, the same payload runs in parallel against each matching driver.
@@ -117,7 +117,7 @@ Examples — common operations
 Create
 ```javascript
 await crudServer.send({
-  method: 'object.create',
+  method: 'db.object.create',
   organization_id: 'org1',
   array: 'posts',
   storage: 'mongodb',
@@ -128,7 +128,7 @@ await crudServer.send({
 Read (with filter)
 ```javascript
 const res = await crudServer.send({
-  method: 'object.read',
+  method: 'db.object.read',
   organization_id: 'org1',
   array: 'users',
   filter: { query: { email: 'alice@example.com' }, limit: 1 }
@@ -138,7 +138,7 @@ const res = await crudServer.send({
 Update (parallel to two storages)
 ```javascript
 await crudServer.send({
-  method: 'object.update',
+  method: 'db.object.update',
   organization_id: 'org1',
   array: 'users',
   storage: ['mongodb','pgsql-backup'],
@@ -149,7 +149,7 @@ await crudServer.send({
 Delete
 ```javascript
 await crudServer.send({
-  method: 'object.delete',
+  method: 'db.object.delete',
   organization_id: 'org1',
   array: 'sessions',
   object: [{ _id: 'session_xyz' }]
