@@ -44,29 +44,12 @@ function getReplica() {
         });
 }
 
-function scopeKey(data) {
-    return "CoCreateDB.scope:" + JSON.stringify([
-        data.organization_id, data.host ?? window.location.hostname, data.storage, data.database
-    ]);
-}
-
 function localScope(data) {
-    let scope;
-    try { scope = JSON.parse(window.localStorage.getItem(scopeKey(data))); } catch {}
     return {
         ...data,
-        storage: data.storage ?? scope?.storage ?? "production",
-        database: data.database ?? scope?.database ?? "app"
+        storage: data.storage ?? CoCreateSocket.storage ?? "production",
+        database: data.database ?? CoCreateSocket.database ?? "app"
     };
-}
-
-function rememberScope(request, response) {
-    if (response?.success !== true || !response.storage || !response.database) return;
-    try {
-        window.localStorage.setItem(scopeKey(request), JSON.stringify({
-            storage: response.storage, database: response.database
-        }));
-    } catch {}
 }
 
 const dbMethod = /^(?:db\.)?([^.]+)\.(create|read|update|delete)$/;
@@ -124,7 +107,6 @@ const CoCreateCRUD = {
         const method = payload.method.startsWith("db.") ? payload.method : `db.${payload.method}`;
         const response = this.socket.send({ ...payload, method }).then(async result => {
             if (db) {
-                rememberScope(payload, result);
                 await this.sync(result);
             }
             return result;
