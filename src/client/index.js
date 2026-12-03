@@ -52,7 +52,7 @@ function localScope(data) {
     };
 }
 
-const dbMethod = /^(?:db\.)?([^.]+)\.(create|read|update|delete)$/;
+const dbMethod = /^db\.([^.]+)\.(create|read|update|delete)$/;
 
 const CoCreateCRUD = {
     /**
@@ -104,8 +104,7 @@ const CoCreateCRUD = {
         const local = db && (operation !== "read" || options.cache !== false)
             ? await db.execute(localScope(payload))
             : undefined;
-        const method = payload.method.startsWith("db.") ? payload.method : `db.${payload.method}`;
-        const response = this.socket.send({ ...payload, method }).then(async result => {
+        const response = this.socket.send(payload).then(async result => {
             if (db) {
                 await this.sync(result);
             }
@@ -127,7 +126,6 @@ const CoCreateCRUD = {
             for (const operation of ["create", "read", "update", "delete"]) {
                 const receive = data => { void this.sync(data); };
                 this.listen(`db.${root}.${operation}`, receive);
-                this.listen(`${root}.${operation}`, receive);
             }
         }
     },

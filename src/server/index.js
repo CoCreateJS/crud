@@ -16,9 +16,9 @@
  *
  ********************************************************************************/
 
-import Config from '@cocreate/config';
 import { EventEmitter } from 'node:events';
 import { dotNotationToObject } from "@cocreate/utils";
+import storageManager from './storageManager.js';
 
 let server = null;
 let db = null;
@@ -48,13 +48,8 @@ function sendToServer(data) {
  * @environment server
  */
 export async function loadCrudConfig() {
-    const systemConfig = Config.get('crud');
-    const databaseConfig = await Config.query({
-        type: 'crud',
-        organizationId: config.organizationId,
-        server: server?.host,
-        cluster: server?.cluster_id
-    }, crudServer);
+    const systemConfig = server.config.get('crud');
+    const databaseConfig = await server.config.query('crud');
 
     if (systemConfig) dotNotationToObject(systemConfig, config);
     if (databaseConfig) dotNotationToObject(databaseConfig, config);
@@ -78,7 +73,7 @@ export async function init(Server, options = {}) {
 
     server = Server || Object.assign(new EventEmitter(), { send: async data => data });
 
-    config = options.config ? { ...options.config } : await Config.prompt({
+    config = options.config ? { ...options.config } : await server.config.prompt({
         'organizationId': { prompt: 'Enter your organizationId: ' },
         'host': { prompt: 'Enter your host: ' }
     });
@@ -90,6 +85,7 @@ export async function init(Server, options = {}) {
         throw new Error('CoCreateDB must be initialized on the server or passed to CrudServer.');
 
     crudServer = { config, send, getOrganization };
+    storageManager.init(server);
     // Logging can issue CRUD while the initial DB preload/config read is pending.
     if (server) server.crud = crudServer;
 

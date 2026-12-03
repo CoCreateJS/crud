@@ -18,7 +18,6 @@
 import path from "node:path";
 import fs from "node:fs";
 import { Worker } from "node:worker_threads";
-import Config from "@cocreate/config";
 
 const STORAGE_DIR = path.resolve(process.cwd(), "storages");
 
@@ -48,9 +47,10 @@ const driverOrgRegistry = new Map();
 const pendingRequests = new Map();
 
 /**
- * Cached config document resolved via Config.query.
+ * Cached storage configuration resolved through the owning server's Config API.
  */
 let cachedServerConfig = null;
+let server = null;
 
 /**
  * Default execution timeout for database query worker execution (in milliseconds).
@@ -371,11 +371,11 @@ function sendToWorker(worker, driverKey, organizationId, payloadData, action = "
  *
  * Resolution Order:
  * 1. Payload `storageConfig.driverPath` (or `storage.driverPath`) explicit override.
- *    -> If provided, skips `.storage/` lookup and skips `Config.query`.
+ *    -> If provided, skips `.storage/` lookup and skips the config lookup.
  * 2. Active Worker thread isolate check for the driver.
  * 3. Inspect `.storage/${provider}.js` on local disk.
  *    -> If found, loads driver isolate from `.storage/${provider}.js`.
- * 4. Fallback to `Config.query({ type: "storage", organizationId })`.
+ * 4. Fallback to `server.config.query('storage')`.
  *    -> Resolves remote host/path, fetches driver script, persists to `.storage/${provider}.js`, and spawns worker.
  */
 async function resolveDriver(data) {
@@ -427,15 +427,12 @@ async function resolveDriver(data) {
     }
 
     // =========================================================================
-    // STEP 4: Query Config.query & Persist Fetched Driver to .storage/
+    // STEP 4: Query server Config & Persist Fetched Driver to .storage/
     // =========================================================================
-    console.log(`[StorageManager] Driver "${driverKey}" not in .storage/. Resolving via Config.query...`);
+    console.log(`[StorageManager] Driver "${driverKey}" not in .storage/. Resolving via server Config...`);
 
     if (!cachedServerConfig) {
-        cachedServerConfig = await Config.query({
-            type: "storage",
-            organizationId: organizationId
-        });
+        cachedServerConfig = await server?.config?.query('storage') || {};
     }
 
     const driverConfig = cachedServerConfig.drivers?.[driverKey] || cachedServerConfig[driverKey] || {};
@@ -518,5 +515,10 @@ export async function send(data) {
 /**
  * Object wrapper export allowing invocation as `storageManager.send(data)`.
  */
-export const storageManager = { send };
+export function init(serverInstance) {
+    server = serverInstance;
+    return storageManager;
+}
+
+export const storageManager = { init, send };
 export default storageManager;

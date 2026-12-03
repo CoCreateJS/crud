@@ -86,7 +86,7 @@ export default {
 };
 ```
 
-Startup uses `Config.prompt()` to request a single valid JSON storage object
+Startup uses `server.config.prompt()` to request a single valid JSON storage object
 when storage is not configured. Include non-empty `name` and `provider` strings
 and the credential fields required by the driver. For example:
 `{"name":"primary","provider":"mongodb","connectionString":"mongodb://host/platform"}`.
@@ -183,7 +183,7 @@ await crud.socket.send({
 Configuration & tips
 - Ensure `organizationId` is supplied for multi-tenant routing.
 - `storage` and `database` are logical DB namespace selectors. DB applies host-based defaults when needed; Array is passed through unchanged.
-- Bootstrap values are loaded through `Config.prompt`. Local configuration under `crud` is then merged over the bootstrap values, followed by scoped platform `configs` records with `type: "crud"`. Database configuration has the highest precedence.
+- Bootstrap values are loaded through `server.config.prompt()`. Local configuration under `crud` is then merged over the bootstrap values, followed by scoped platform `configs` records with `type: "crud"`. Database configuration has the highest precedence.
 - For long-running operations or streaming transports (AI sessions), implement plugin-level session tracking and persist conversation history via `server.crud` on the server side.
 
 Contributing
