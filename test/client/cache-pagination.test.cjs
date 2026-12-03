@@ -39,8 +39,8 @@ for (const storage of ['dev', 'production', 'indexeddb', undefined]) {
     test(`local execution and Socket keep the original page request for ${storage}`, async () => {
         const { crud, sent, executed, ingested } = client();
         const filter = { query: { score: { $gt: 10 } }, index: 24, limit: 24, loadMore: true };
-        const result = await crud.send({ method: 'db.object.read', storage, array: 'files', filter });
-        assert.equal(sent[0].method, 'db.object.read');
+        const result = await crud.send({ execute: 'db.object.read', storage, array: 'files', filter });
+        assert.equal(sent[0].execute, 'db.object.read');
         assert.equal(sent[0].filter, filter);
         assert.equal(executed[0].filter, filter);
         assert.equal(result.filter.index, 25);
@@ -52,7 +52,7 @@ for (const storage of ['dev', 'production', 'indexeddb', undefined]) {
 test('offline writes return local results and queue the original mutation', async () => {
     const { crud, sent, executed } = client({ connected: false });
     const object = { uuid: 'id', $inc: { score: 1 } };
-    const result = await crud.send({ method: 'db.object.update', array: 'files', object });
+    const result = await crud.send({ execute: 'db.object.update', array: 'files', object });
     assert.equal(result.object[0].uuid, 'local');
     assert.equal(executed[0].object, object);
     assert.equal(sent[0].object, object);
@@ -60,7 +60,7 @@ test('offline writes return local results and queue the original mutation', asyn
 
 test('local and remote creates share the same identity', async () => {
     const { crud, sent, executed } = client();
-    await crud.send({ method: 'db.object.create', array: 'files', object: { name: 'file' } });
+    await crud.send({ execute: 'db.object.create', array: 'files', object: { name: 'file' } });
     assert.equal(executed[0].object.uuid, 'localuuid');
     assert.equal(sent[0].object.uuid, executed[0].object.uuid);
     assert.equal(sent[0].object._id, executed[0].object._id);
@@ -68,7 +68,7 @@ test('local and remote creates share the same identity', async () => {
 
 test('server scope learned online applies to offline reads without changing transport', async () => {
     const { crud, socket, sent, executed } = client();
-    const data = { method: 'db.object.read', array: 'files', filter: { index: 24, limit: 24 } };
+    const data = { execute: 'db.object.read', array: 'files', filter: { index: 24, limit: 24 } };
     await crud.send(data);
     socket.connected = false;
     const result = await crud.send(data);
@@ -79,10 +79,10 @@ test('server scope learned online applies to offline reads without changing tran
 
 test('replica ingests successful Socket snapshots once and ignores failed responses', async () => {
     const { crud, ingested, listeners } = client();
-    const data = { method: 'db.object.update', success: true,
+    const data = { execute: 'db.object.update', success: true,
         organizationId: 'org', storage: 'dev', database: 'app', array: 'files',
         object: [{ uuid: 'id', name: 'committed' }] };
-    listeners.get(data.method)(data);
+    listeners.get(data.execute)(data);
     await crud.sync(data);
     await crud.sync({ ...data, success: false });
     assert.equal(ingested.length, 1);

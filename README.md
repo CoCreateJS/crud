@@ -28,7 +28,7 @@ A high-performance, multi-tenant database orchestration and synchronization rout
 The server runtime accepts a standardized payload with organization, logical storage, database, and array scope. CoCreateDB executes it; the existing transports deliver results.
 
 Summary
-- Single, unified payload contract drives all operations (`method` determines behavior).
+- Single, unified payload contract drives all operations (`execute` determines behavior).
 - Operates in multi-tenant mode using `organizationId` to scope execution.
 - Supports parallel write/read across multiple storage adapters via `storage` array.
 
@@ -65,7 +65,7 @@ await crudServer.init(server);
 // After init, you can call the router directly
 await crudServer.send({
   organizationId: 'org1',
-  method: 'db.object.create',
+  execute: 'db.object.create',
   array: 'users',
   storage: 'mongodb',
   object: [{ name: 'Alice', email: 'alice@example.com' }]
@@ -105,7 +105,7 @@ or specify its exact name. Other names resolve enabled storage records from
 `apis` using the bootstrap connection.
 
 Core payload contract
-- `method` (String) — dot-notated action identifier, e.g. `db.object.create`, `db.object.read`, `db.object.update`, `array.list`.
+- `execute` (String) — dot-notated action identifier, e.g. `db.object.create`, `db.object.read`, `db.object.update`, `array.list`.
 - `organizationId` (String) — tenant identifier (required for multi-tenant deployments).
 - `array` (String) — logical collection/table name.
 - `storage` (String | Array<String>) — named storage adapter(s) to target. When an array is supplied, the same payload runs in parallel against each matching driver.
@@ -117,7 +117,7 @@ Examples — common operations
 Create
 ```javascript
 await crudServer.send({
-  method: 'db.object.create',
+  execute: 'db.object.create',
   organizationId: 'org1',
   array: 'posts',
   storage: 'mongodb',
@@ -128,7 +128,7 @@ await crudServer.send({
 Read (with filter)
 ```javascript
 const res = await crudServer.send({
-  method: 'db.object.read',
+  execute: 'db.object.read',
   organizationId: 'org1',
   array: 'users',
   filter: { query: { email: 'alice@example.com' }, limit: 1 }
@@ -138,7 +138,7 @@ const res = await crudServer.send({
 Update (parallel to two storages)
 ```javascript
 await crudServer.send({
-  method: 'db.object.update',
+  execute: 'db.object.update',
   organizationId: 'org1',
   array: 'users',
   storage: ['mongodb','pgsql-backup'],
@@ -149,7 +149,7 @@ await crudServer.send({
 Delete
 ```javascript
 await crudServer.send({
-  method: 'db.object.delete',
+  execute: 'db.object.delete',
   organizationId: 'org1',
   array: 'sessions',
   object: [{ _id: 'session_xyz' }]
@@ -168,7 +168,7 @@ Example: sending an AI prompt to a Copilot plugin (convention)
 ```javascript
 // client: send via crud.socket.send
 await crud.socket.send({
-  method: 'copilot.chat',
+  execute: 'copilot.chat',
   copilot: {
     prompt: 'Generate a hero section',
     organizationId: 'org1',

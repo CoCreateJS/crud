@@ -100,7 +100,7 @@ export class GetOrganization {
         }
 
         let query = {
-            method: 'db.object.read',
+            execute: 'db.object.read',
             storage: 'production',
             database: 'app',
             array: 'organizations',
@@ -149,7 +149,7 @@ export class GetOrganization {
             let tenant;
             try {
                 tenant = await sendFn({
-                    method: 'db.object.read',
+                    execute: 'db.object.read',
                     storage: 'production',
                     database: 'app',
                     organizationId: organizationId,

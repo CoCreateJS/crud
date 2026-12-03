@@ -83,14 +83,14 @@ const CoCreateCRUD = {
  */
     send: async function (data, options = {}) {
         if (!data) return null;
-        if (!data.method) return data;
+        if (!data.execute) return data;
 
         const payload = { ...data, timeStamp: data.timeStamp ?? new Date().toISOString() };
         payload.organizationId ||= await this.socket.organizationId();
         payload.userId ||= await this.socket.userId;
         if (!payload.database && this.database) payload.database = this.database;
 
-        const [, root, operation] = dbMethod.exec(payload.method) ?? [];
+        const [, root, operation] = dbMethod.exec(payload.execute) ?? [];
         const db = root && await getReplica();
         if (db && operation === "create" && payload[root] !== undefined) {
             const identify = value => value && typeof value === "object"
@@ -118,8 +118,8 @@ const CoCreateCRUD = {
         return await response;
     },
 
-    listen: function (method, callback) {
-        this.socket.listen(method, callback);
+    listen: function (execute, callback) {
+        this.socket.listen(execute, callback);
     },
 
     syncListeners: function () {
@@ -133,7 +133,7 @@ const CoCreateCRUD = {
     },
 
     sync: async function (data) {
-        if (!isBrowser || data?.success !== true || !dbMethod.test(data.method)) return;
+        if (!isBrowser || data?.success !== true || !dbMethod.test(data.execute)) return;
         let task = ingested.get(data);
         if (!task) {
             task = getReplica().then(db => db?.ingest(localScope(data)));
