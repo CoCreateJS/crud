@@ -58,11 +58,11 @@
   },
   "homepage": "https://CoCreateJS.com/docs/crud",
   "dependencies": {
-    "@cocreate/utils": "^2.0.2",
-    "@cocreate/socket": "^3.0.0",
-    "@cocreate/db": "^0.0.0-development"
+    "@cocreate/utils": "^2.0.3",
+    "@cocreate/socket": "^3.0.1",
+    "@cocreate/db": "^1.1.0"
   },
   "devDependencies": {
-    "@cocreate/webpack": "^2.0.1"
+    "@cocreate/webpack": "^2.0.2"
   }
 }
