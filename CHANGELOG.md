@@ -1,3 +1,24 @@
+# [3.0.0](https://github.com/CoCreateJS/crud/compare/v2.0.4...v3.0.0) (2026-12-04)
+
+
+* feat!: use camelCase identity fields ([e882df3](https://github.com/CoCreateJS/crud/commit/e882df31cc43d610345cfdec8da0bfc9d571e384))
+
+
+### Bug Fixes
+
+* align CRUD methods with DB namespace ([5765410](https://github.com/CoCreateJS/crud/commit/576541058ab00719c5f1cb3f509297dc428bfa4e))
+* checkpoint CoCreateDB storage and module updates ([335e1e1](https://github.com/CoCreateJS/crud/commit/335e1e1dce0dba7a706f8b36b0d77fb428527ea2))
+* **crud:** resolve platform organizationId ([367f65a](https://github.com/CoCreateJS/crud/commit/367f65a490233faff58199add60fb947233d7325))
+* improve storage fallback and organization resolution ([3c643bf](https://github.com/CoCreateJS/crud/commit/3c643bf2d224fc3bd3124b7dc8b4e36b5e4db1d8))
+* register CRUD handlers on the server event interface ([b15c943](https://github.com/CoCreateJS/crud/commit/b15c94304c13985dc0b6a01a62339ffe5205327c))
+* standardize execute database payloads ([b34a851](https://github.com/CoCreateJS/crud/commit/b34a8518bb816cf8302f7ca30ba5d6acbb35a670))
+* update server dependencies and database behavior ([52e9ba0](https://github.com/CoCreateJS/crud/commit/52e9ba02a4b777fc582bd428cc99092bb4b6e5be))
+
+
+### BREAKING CHANGES
+
+* Replace organization_id and user_id contracts with organizationId and userId.
+
 ## [2.0.4](https://github.com/CoCreateJS/crud/compare/v2.0.3...v2.0.4) (2026-11-07)
 
 
