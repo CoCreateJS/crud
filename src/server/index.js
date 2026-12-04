@@ -77,8 +77,8 @@ export async function init(Server, options = {}) {
         'organizationId': { prompt: 'Enter your organizationId: ' },
         'host': { prompt: 'Enter your host: ' }
     });
-    config.organizationId = server.uuid ?? config.uuid ?? config.organizationId;
-    if (!config.organizationId) throw new Error('Missing bootstrap organization UUID.');
+    config.organizationId = server.organizationId ?? config.organizationId;
+    if (!config.organizationId) throw new Error('Missing bootstrap organizationId.');
 
     db = server.db ?? options.db;
     if (!db || typeof db.execute !== 'function')
